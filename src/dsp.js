@@ -6,7 +6,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const lvl = v => Math.pow(clamp(v, 0, 100) / 100, 1.7);
 
 const DEFAULTS = {
-  vol: 80, out: 0, drift: 30,
+  vol: 80, out: 0, drift: 30, soft: 0, sess: 100,
   bowlOn: 1, bowlLvl: 75, bowlMode: 0, root: 110, set: 0, pace: 9, human: 45, together: 1, order: 0,
   mallet: 25, force: 60, ring: 34, wob: 1.1, wobDepth: 70, bright: 45, rimSpeed: 0.5, water: 0,
   b1: 1, b2: 1, b3: 1, b4: 1, b5: 1, b6: 1, b7: 1, t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0,
@@ -26,6 +26,9 @@ const DEFAULTS = {
   humOn: 0, humLvl: 50, humHz: 48, humTone: 35
 };
 const STEP_KEYS = new Set(['out', 'bowlOn', 'bowlMode', 'set', 'together', 'order', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'gongOn', 'tingOn', 'aOn', 'bOn', 'aLand', 'bLand', 'rainOn', 'rainLand', 'thOn', 'thLand', 'windOn', 'strOn', 'dripOn', 'bugOn', 'fireOn', 'humOn', 'thEvery', 'thDist', 'pace', 'gongPace', 'tingPace']);
+
+// values that should glide by ratio, not by difference, when a timeline moves them
+const RATIO = new Set(['thDist', 'thEvery', 'pace', 'gongPace', 'tingPace', 'root', 'ring', 'aH', 'bH', 'gongHz', 'humHz']);
 
 const SETS = [
   [1, 1.124, 1.262, 1.497, 1.689, 2.004, 2.251],            // old hand-beaten set, slightly off the piano
@@ -117,7 +120,7 @@ class Modal {
       this.alive = 1; const lim = this.n > 1 ? 2 : 1;
       for (let k = 0; k < lim; k++) for (let s = 0; s < 2; s++) {
         const j = k * 2 + s; let a = this.re[j], b = this.im[j], mag = Math.sqrt(a * a + b * b);
-        const turn = 0.62 + 0.38 * Math.cos(TAU * (this.rot * 2 + s * 0.5)), goal = target * (k ? 0.16 : 1) * turn * (s ? 0.8 : 1);
+        const turn = this.br ? 0.85 : 0.62 + 0.38 * Math.cos(TAU * (this.rot * 2 + s * 0.5)), goal = target * (k ? 0.16 : 1) * turn * (s ? 0.8 : 1);
         if (mag < 1e-5) { this.re[j] += 2e-5 * rng.bi(); this.im[j] += 2e-5; mag = 2e-5; a = this.re[j]; b = this.im[j]; }
         if (mag < goal) { const g = 1 + Math.min(0.012, 0.9 * dt * (goal - mag) / mag); this.re[j] = a * g; this.im[j] = b * g; }
       }
@@ -411,7 +414,7 @@ class DorjeEngine {
     this.sr = sr; const R = this.rng = new Rng(seed || 20261222); this.dt = 128 / sr; const dt = this.dt;
     this.p = Object.assign({}, DEFAULTS, params || {}); this.s = Object.assign({}, this.p); this.keys = Object.keys(DEFAULTS).filter(k => !STEP_KEYS.has(k));
     const RT = [1, 2.71, 5.02, 7.86, 11.1, 14.8, 18.9, 23.4], FD = [1, 0.62, 0.36, 0.22, 0.135, 0.085, 0.055, 0.04], WT = [1, 1.05, 0.82, 0.62, 0.46, 0.34, 0.24, 0.17];
-    this.bowls = [0, 1, 2, 3, 4, 5, 6].map(i => { const b = new Modal(sr, R, RT, FD, WT); b.pan = [-0.1, 0.35, -0.42, 0.6, -0.66, 0.2, -0.25][i]; b.user = 0; b.auto = 0; b.goal = 0; b.lv = new Wander(R, 0.05, dt); return b; });
+    this.bowls = [0, 1, 2, 3, 4, 5, 6].map(i => { const b = new Modal(sr, R, RT, FD, WT); b.pan = [-0.1, 0.35, -0.42, 0.6, -0.66, 0.2, -0.25][i]; b.user = 0; b.auto = 0; b.goal = 0; b.br = 0; b.bg = 1; b.lv = new Wander(R, 0.05, dt); return b; });
     this.ting = new Modal(sr, R, [1, 1.48, 2.36, 2.93, 4.12, 5.4], [1, 0.7, 0.5, 0.35, 0.2, 0.12], [1, 0.4, 0.55, 0.35, 0.2, 0.12]); this.ting.pan = 0.3;
     this.gong = new Gong(sr, R); this.fallA = new Fall(sr, R, dt); this.fallB = new Fall(sr, R, dt); this.rain = new Rain(sr, R, dt); this.th = new Thunder(sr, R);
     this.str = new Blips(sr, R, 64); this.drip = new Blips(sr, R, 12); this.pops = new Blips(sr, R, 24);
@@ -423,10 +426,10 @@ class DorjeEngine {
     const F = () => new Float64Array(256); this.L = F(); this.R = F(); this.tL = F(); this.tR = F(); this.sL = F(); this.sR = F(); this.bL = F(); this.bR = F(); this.xL = F(); this.xR = F();
     this.next = { bowl: 0.25, gong: 2.5, ting: 5, th: 3, rim: 0.2, drip: 0.5 }; this.time = 0; this.last = 0; this.dirn = 1; this.run = 0; this.runT = 1; this.runRate = 0.8; this.fade = 0; this.out = []; this.duck = 1;
     this.ph1 = 0; this.ph2 = 0; this.nz = [R.u() * 2e9 | 1, R.u() * 2e9 | 1]; this.brown = [0, 0]; this.flap = 0; this.flapT = 0; this.flapE = 0;
-    const la = Math.round(sr * 0.004); this.lim = { la, bl: new Float64Array(la), br: new Float64Array(la), i: 0, g: 1, hold: 0, tgt: 1 }; this.sp = [S(), S(), S(), S(), S(), S(), S(), S(), S()]; this.peak = 0; this.retune(true);
+    const la = Math.round(sr * 0.004); this.lim = { la, bl: new Float64Array(la), br: new Float64Array(la), i: 0, g: 1, hold: 0, tgt: 1 }; this.sp = [S(), S(), S(), S(), S(), S(), S(), S(), S()]; this.sft = [S(), S()]; this.brBed = 1; this.arc = null; this.br = null; this.peak = 0; this.retune(true);
   }
-  set(k, v) { if (k in this.p) { this.p[k] = +v; if (STEP_KEYS.has(k)) this.s[k] = +v; if (k === 'thEvery') this.next.th = Math.min(this.next.th, v * 1.2); if (k === 'pace') this.next.bowl = Math.min(this.next.bowl, v); if (k === 'thOn' && v) this.next.th = Math.min(this.next.th, 2.5); if (k === 'gongOn' && v) this.next.gong = Math.min(this.next.gong, 0.6); if (k === 'tingOn' && v) this.next.ting = Math.min(this.next.ting, 1.2); if (k === 'bowlOn') this.tapHold = 0; if (k === 'bowlOn' && v) { this.next.bowl = 0.1; this.next.rim = 0.1; } } }
-  setAll(o) { for (const k in o) this.set(k, o[k]); this.next.th = Math.min(this.next.th, 4); this.next.bowl = Math.min(this.next.bowl, 0.4); }
+  set(k, v) { if (k in this.p) { if (this.arc) { delete this.arc.tr[k]; if (this.arc.v) delete this.arc.v[k]; } this.p[k] = +v; if (STEP_KEYS.has(k)) this.s[k] = +v; if (k === 'thEvery') this.next.th = Math.min(this.next.th, v * 1.2); if (k === 'pace') this.next.bowl = Math.min(this.next.bowl, v); if (k === 'thOn' && v) this.next.th = Math.min(this.next.th, 2.5); if (k === 'gongOn' && v) this.next.gong = Math.min(this.next.gong, 0.6); if (k === 'tingOn' && v) this.next.ting = Math.min(this.next.ting, 1.2); if (k === 'bowlOn') this.tapHold = 0; if (k === 'bowlOn' && v) { this.next.bowl = 0.1; this.next.rim = 0.1; } } }
+  setAll(o) { this.arc = null; this.br = null; for (const b of this.bowls) { b.br = 0; b.bg = 1; } this.brBed = 1; for (const k in o) this.set(k, o[k]); this.next.th = Math.min(this.next.th, 4); this.next.bowl = Math.min(this.next.bowl, 0.4); }
   warm() {  // build a few unheard strikes first, so the first real one is not slow enough to click
     const T = this.th, a = new Float64Array(256), b = new Float64Array(256); for (let i = 0; i < 16; i++) { T.strike({ dist: 0.3 + i * 0.3, power: 0.8, crack: 0.8, roll: 1, land: i % 4, delay: 0 }); for (let k = 0; k < 12; k++) T.render(a, b, 128, this.dt, { gain: 0, shake: 1, power: 1 }); } this.th = new Thunder(this.sr, this.rng); this.out = [];
   }
@@ -450,11 +453,40 @@ class DorjeEngine {
     if (kind === 'now') { o.delay = Math.min(o.delay, 0.5); } else if (kind === 'crack') { o.dist = 0.12; o.crack = Math.max(0.85, o.crack); o.delay = 0.25; } else if (kind === 'roll') { o.dist = R.r(1.6, 2.6); o.roll = 1; o.delay = 0.7; o.power = Math.max(0.8, o.power); } else if (kind === 'far') { o.dist = R.r(6, 9); o.roll = 0.8; o.delay = 1; } else if (kind === 'double') { o.dist = 0.35; o.delay = 0.25; o.crack = Math.max(0.6, o.crack); this.second = 1.7; }
     this.th.strike(o); this.out.push({ t: 'flash', d: o.dist, delay: o.delay });
   }
+  // A timeline: tr = { setting: [[seconds, value], ...] }, ev = [[seconds, event], ...], br = breathing pattern
+  setArc(a, at) {
+    this.arc = a ? { a, t: at || 0, i: 0, n: 0, done: 0, tr: Object.assign({}, a.tr) } : null; for (const b of this.bowls) { b.br = 0; b.bg = 1; } this.brBed = 1; if (!a) return;
+    const A = this.arc; while (a.ev && A.i < a.ev.length && a.ev[A.i][0] < A.t - 0.01) A.i++; this.arcVals(); for (const k of this.keys) if (A.tr[k]) this.s[k] = this.p[k];
+  }
+  arcVals() {
+    const A = this.arc, t = A.t; A.v = A.v || {};
+    for (const k in A.tr) {
+      const q = A.tr[k]; let j = 0; while (j < q.length - 1 && q[j + 1][0] <= t) j++; let v = q[j][1];
+      if (j < q.length - 1 && t > q[j][0] && (!STEP_KEYS.has(k) || RATIO.has(k))) { const w = q[j + 1][1]; let u = (t - q[j][0]) / (q[j + 1][0] - q[j][0]); u = u * u * (3 - 2 * u); v = RATIO.has(k) ? v * Math.pow(w / v, u) : v + (w - v) * u; }
+      if (this.p[k] !== v) { this.p[k] = v; if (STEP_KEYS.has(k)) this.s[k] = v; if (k === 'thEvery') this.next.th = Math.min(this.next.th, v * 1.5); if (k === 'pace') this.next.bowl = Math.min(this.next.bowl, v * 1.5); if (k === 'bowlOn') this.tapHold = 0; }
+      A.v[k] = v;
+    }
+  }
+  stepArc(dt) {
+    const A = this.arc, a = A.a; if (A.done) return; A.t += dt;
+    if (A.t >= a.len) { if (a.loop) { A.t -= a.len; A.i = 0; } else { A.t = a.len; A.done = 1; if (a.end === 'stop') { this.runT = 0; this.runRate = 1 / (a.fade || 6); } this.out.push({ t: 'end' }); } }
+    while (a.ev && A.i < a.ev.length && a.ev[A.i][0] <= A.t) this.event(Object.assign({ auto: 1 }, a.ev[A.i++][1]));
+    if (++A.n % 12 === 1 || A.done) this.arcVals();
+    if (a.br) {  // the higher bowl is the breath in, the lower one the breath out, and the water swells with you
+      const [I, H, O, E] = a.br.p, C = I + H + O + E, t0 = a.br.from || 0, u = (A.t - t0) % C, sm = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, live = A.t >= t0 && A.t < a.br.to; let gi = 0, go = 0, w = 0, ph = 3, x = 0, left = 0;
+      if (live) {
+        if (u < I) { gi = sm(u / I); w = gi; ph = 0; x = u / I; left = I - u; } else if (u < I + H) { gi = 1 - 0.35 * sm((u - I) / 1.5); w = 1; ph = 1; x = (u - I) / H; left = I + H - u; }
+        else if (u < I + H + O) { const o = u - I - H; gi = (H ? 0.65 : 1) * (1 - sm(o / 1.1)); go = sm(o / 0.9) * (1 - 0.94 * sm(Math.pow(clamp((o - 0.9) / (O - 0.9), 0, 1), 1.5))); w = 1 - sm(o / O); ph = 2; x = o / O; left = O - o; } else { ph = 3; x = (u - I - H - O) / E; left = C - u; }
+      }
+      const hi = this.bowls[a.br.hi], lo = this.bowls[a.br.lo]; if (A.t < a.br.to) { hi.br = lo.br = 0.8; hi.bg += (gi - hi.bg) * Math.min(1, dt * 14); lo.bg += (go - lo.bg) * Math.min(1, dt * 14); }
+      else for (const b of [hi, lo]) if (b.bg < 1) { b.br = 0; b.bg *= 1 - Math.min(1, dt * 3); const d = 1 - Math.min(1, dt * 4); for (let j = 0; j < b.re.length; j++) { b.re[j] *= d; b.im[j] *= d; } if (b.env < 0.003 && b.goal < 0.02) b.bg = 1; } this.brBed = live ? 0.60 + 0.40 * w : 1; this.br = live ? { ph, x, left } : null;
+    }
+  }
   event(e) {
-    if (e.t === 'strike') { if (!this.p.bowlOn) this.wakeBowls(); this.strikeBowl(e.i, clamp(e.f || 0.7, 0.05, 1.2), true); }
+    if (e.t === 'strike') { if (!this.p.bowlOn) this.wakeBowls(); this.strikeBowl(e.i, clamp(e.f || 0.7, 0.05, 1.2), !e.auto); }
     else if (e.t === 'rim') { this.bowls[e.i].user = e.v ? clamp(e.v, 0, 1) : 0; }
     else if (e.t === 'bolt') { this.manualTh = 1; this.bolt(e.k || 'now'); }
-    else if (e.t === 'gong') { this.amp.gong = Math.max(this.amp.gong, lvl(this.s.gongLvl)); this.gongUser = 1; this.gong.hit(0.85, this.s.gongBloom / 100); this.out.push({ t: 'gong' }); }
+    else if (e.t === 'gong') { this.amp.gong = Math.max(this.amp.gong, lvl(this.s.gongLvl)); this.gongUser = 1; this.gong.hit(e.f || 0.85, this.s.gongBloom / 100); this.out.push({ t: 'gong' }); }
     else if (e.t === 'ting') { this.amp.ting = Math.max(this.amp.ting, lvl(this.s.tingLvl)); this.tingUser = 1; this.ting.hit(0.35, 0.95); this.out.push({ t: 'ting' }); }
     else if (e.t === 'run') { this.runT = e.v ? 1 : 0; this.runRate = 1 / Math.max(0.05, e.s || 1.2); }
   }
@@ -466,7 +498,7 @@ class DorjeEngine {
   }
   // n must be 128 or less
   render(oL, oR, n) {
-    const sr = this.sr, dt = n / sr, s = this.s, p = this.p, R = this.rng, A = this.amp; this.time += dt;
+    const sr = this.sr, dt = n / sr, s = this.s, p = this.p, R = this.rng, A = this.amp; this.time += dt; if (this.arc && this.runT) this.stepArc(dt);
     const k1 = Math.min(1, dt * 9); for (let i = 0; i < this.keys.length; i++) { const k = this.keys[i], d = p[k] - s[k]; if (d) s[k] = Math.abs(d) < 1e-4 ? p[k] : s[k] + d * k1; }
     const dv = this.dv, dA = s.drift / 100; for (let i = 0; i < 5; i++) dv[i] = this.dr[i].step() * dA; this.sl0 = this.sl[0].step(); this.sl1 = this.sl[1].step(); this.retune(false);
     const L = this.L, Rr = this.R, tL = this.tL, tR = this.tR, sL = this.sL, sR = this.sR, bL = this.bL, bR = this.bR; for (const b of [L, Rr, tL, tR, sL, sR, bL, bR]) b.fill(0, 0, n);
@@ -482,17 +514,17 @@ class DorjeEngine {
       if (md !== 0 && (nx.rim -= dt) <= 0) { const i = this.pick(); for (const b of this.bowls) b.auto = 0; if (i >= 0) this.bowls[i].auto = 0.75; nx.rim = Math.max(7, p.pace * 1.6 * (1 + R.bi() * 0.5 * human)); }
     }
     if (!bo || md === 0) for (const b of this.bowls) b.auto = 0;
-    let anyUser = false; for (const b of this.bowls) if (b.user) anyUser = true;
+    let anyUser = false; for (const b of this.bowls) if (b.user || b.br) anyUser = true;
     if (anyUser && !bo && !this.tapHold) this.wakeBowls();
     A.bowl += ((bo || this.tapHold ? lvl(s.bowlLvl) : 0) - A.bowl) * Math.min(1, dt * (bo || this.tapHold ? 6 : 2.2)); const bowlA = A.bowl;
     if (!bo && A.bowl < 5e-4) for (const b of this.bowls) if (b.alive) { b.re.fill(0); b.im.fill(0); b.alive = 0; b.env = 0; b.goal = 0; }
     const xL = this.xL, xR = this.xR;
     for (let i = 0; i < 7; i++) {
-      const b = this.bowls[i], want = Math.max(b.user, b.auto && p['b' + (i + 1)] ? b.auto : 0); b.goal += (want - b.goal) * Math.min(1, dt * (want > b.goal ? 0.7 : 1.6)); const g = b.goal > 0.01 ? b.goal : 0;
+      const b = this.bowls[i], want = Math.max(b.user, b.br, b.auto && p['b' + (i + 1)] ? b.auto : 0); b.goal += (want - b.goal) * Math.min(1, dt * (want > b.goal ? 0.7 : 1.6)); const g = b.goal > 0.01 ? b.goal : 0;
       if (g || b.sing) b.rub(g * 0.30 * Math.pow(110 / Math.max(40, b.f0), 0.12), dt, s.rimSpeed, R); if (!b.alive) { b.env = 0; continue; }
-      xL.fill(0, 0, n); xR.fill(0, 0, n); b.render(xL, xR, n); const gg = lvl(s['g' + (i + 1)]) * 1.46;
-      for (let k = 0; k < n; k++) { bL[k] += xL[k] * gg; bR[k] += xR[k] * gg; }
-      if (g > 0.05) { let x = this.nz[0] | 0; const f = this.knock[1]; f.set(2300, 1.2); const am = g * 0.010 * (0.6 + 0.4 * Math.sin(TAU * b.rot * 2)); for (let k = 0; k < n; k++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; const o = f.bp(x * 4.6566129e-10) * am; bL[k] += o; bR[k] += o; } this.nz[0] = x; }
+      xL.fill(0, 0, n); xR.fill(0, 0, n); b.render(xL, xR, n); const g1 = lvl(s['g' + (i + 1)]) * 1.46, g0 = b.g0 === undefined ? g1 : b.g0, gt = g1 * b.bg, gs = (gt - g0) / n; b.g0 = gt;
+      for (let k = 0; k < n; k++) { const gg = g0 + gs * k; bL[k] += xL[k] * gg; bR[k] += xR[k] * gg; }
+      if (g > 0.05) { let x = this.nz[0] | 0; const f = this.knock[1]; f.set(2300, 1.2); const am = g * b.bg * 0.010 * (0.6 + 0.4 * Math.sin(TAU * b.rot * 2)); for (let k = 0; k < n; k++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; const o = f.bp(x * 4.6566129e-10) * am; bL[k] += o; bR[k] += o; } this.nz[0] = x; }
     }
     if (this.thunk > 1e-5) { let x = this.nz[1] | 0, e = this.thunk; const f = this.knock[0], d = Math.exp(-1 / (sr * 0.006)); f.set(lerp(500, 2600, s.mallet / 100), 0.9); const a = (this.thunkPan + 1) * Math.PI / 4, l = Math.cos(a), r = Math.sin(a); for (let k = 0; k < n; k++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; const o = f.bp(x * 4.6566129e-10) * e; e *= d; bL[k] += o * l; bR[k] += o * r; } this.nz[1] = x; this.thunk = e; }
     const rs = s.roomMix / 100; for (let k = 0; k < n; k++) { const l = bL[k] * bowlA * 0.92, r = bR[k] * bowlA * 0.92; L[k] += l; Rr[k] += r; sL[k] += l * rs; sR[k] += r * rs; }
@@ -505,7 +537,7 @@ class DorjeEngine {
 
     // ---- water
     const fa = this.fa || (this.fa = {}), fb = this.fb || (this.fb = {});
-    for (const [o, x, d] of [[fa, 'a', dv[1]], [fb, 'b', dv[2]]]) { o.lv = s[x + 'Lvl']; o.h = s[x + 'H']; o.flow = clamp(s[x + 'Flow'] + d * 16, 0, 100); o.land = p[x + 'Land']; o.dist = s[x + 'Dist']; o.wall = s[x + 'Wall']; o.weight = s[x + 'Weight']; o.spray = s[x + 'Spray']; o.bub = s[x + 'Bub']; o.surge = s[x + 'Surge']; o.wide = s[x + 'Wide']; o.pan = s[x + 'Pan']; }
+    for (const [o, x, d] of [[fa, 'a', dv[1]], [fb, 'b', dv[2]]]) { o.lv = s[x + 'Lvl'] * this.brBed; o.h = s[x + 'H']; o.flow = clamp(s[x + 'Flow'] + d * 16, 0, 100); o.land = p[x + 'Land']; o.dist = s[x + 'Dist']; o.wall = s[x + 'Wall']; o.weight = s[x + 'Weight']; o.spray = s[x + 'Spray']; o.bub = s[x + 'Bub']; o.surge = s[x + 'Surge']; o.wide = s[x + 'Wide']; o.pan = s[x + 'Pan']; }
     this.fallA.render(L, Rr, sL, sR, n, dt, p.aOn, fa); this.fallB.render(L, Rr, sL, sR, n, dt, p.bOn, fb);
     const rh = s.rainHeavy; s.rainHeavy = clamp(rh + dv[3] * 18, 0, 100); this.rain.render(L, Rr, sL, sR, n, dt, p.rainOn, s); s.rainHeavy = rh;
 
@@ -532,7 +564,7 @@ class DorjeEngine {
     }
     // ---- crickets
     const bg = ease('bug', p.bugOn, s.bugLvl);
-    if (bg > 2e-4) { const cnt = 1 + s.bugMany / 100 * 5; for (let j = 0; j < 6; j++) { const b = this.bugs[j], vis = clamp(cnt - j, 0, 1); b.t += dt; if (b.t > b.per) { b.t -= b.per; b.per = clamp(b.per * R.r(0.97, 1.03), 0.4, 1); if (R.u() < 0.04) b.t = -R.r(0.5, 2.5); } const w = TAU * s.bugHz * b.f / sr, cc = Math.cos(w), ss = Math.sin(w), q = (b.pan + 1) * Math.PI / 4, l = Math.cos(q), r = Math.sin(q); let c = b.c, u = b.s, e = b.e; for (let i = 0; i < n; i++) { const tt = b.t + i / sr, pn = tt * b.pul, on = tt >= 0 && pn < b.np ? Math.pow(Math.sin(Math.PI * (pn % 1)), 2) : 0; e += (on - e) * 0.02; const t = c * cc - u * ss; u = c * ss + u * cc; c = t; const o = u * e * bg * b.g * vis * 0.15; L[i] += o * l; Rr[i] += o * r; sL[i] += o * l * 0.2; sR[i] += o * r * 0.2; } const m = 1.5 - 0.5 * (c * c + u * u); b.c = c * m; b.s = u * m; b.e = e; } }
+    if (bg > 2e-4) { const cnt = 1 + s.bugMany / 100 * 5; for (let j = 0; j < 6; j++) { const b = this.bugs[j], vis = clamp(cnt - j, 0, 1); b.t += dt; if (b.t > b.per) { b.t -= b.per; b.per = clamp(b.per * R.r(0.97, 1.03), 0.4, 1); if (R.u() < 0.04) b.t = -R.r(0.5, 2.5); } const w = TAU * s.bugHz * b.f / sr, cc = Math.cos(w), ss = Math.sin(w), q = (b.pan + 1) * Math.PI / 4, l = Math.cos(q), r = Math.sin(q); let c = b.c, u = b.s, e = b.e; for (let i = 0; i < n; i++) { const tt = b.t + i / sr, pn = tt * b.pul, on = tt >= 0 && pn < b.np ? Math.pow(Math.sin(Math.PI * (pn % 1)), 2) : 0; e += (on - e) * 0.02; const t = c * cc - u * ss; u = c * ss + u * cc; c = t; const o = u * e * bg * b.g * vis * 0.26; L[i] += o * l; Rr[i] += o * r; sL[i] += o * l * 0.2; sR[i] += o * r * 0.2; } const m = 1.5 - 0.5 * (c * c + u * u); b.c = c * m; b.s = u * m; b.e = e; } }
     // ---- fire
     const fr = ease('fire', p.fireOn, s.fireLvl);
     if (fr > 2e-4) { const sz = s.fireSize / 100, ck = s.fireCrack / 100, f = this.fi, W = this.wd, fk = 1 + 0.4 * W[6].step() + 0.35 * W[7].step(); f[0].set(lerp(260, 130, sz), 0.6); f[1].set(lerp(280, 140, sz), 0.6); f[2].set(1300, 0.5); f[3].set(1450, 0.5); const n0 = normLp(sr, 190) * 0.065 * fr * fk * (0.4 + sz), n1 = normBp(sr, 1350, 0.5) * 0.010 * fr * fk; let k = (1 + 26 * ck * ck) * Math.max(0.1, fk) * dt; if (R.u() < k) { const big = R.u() < 0.12, a = big ? R.r(1, 2) : R.r(0.1, 0.7), pan = R.bi() * 0.5, fq = big ? R.r(500, 1400) : R.r(1500, 6000); this.pops.add(fq, big ? 0.004 : 0.0012, a, pan, 0, R.u() * n); this.pops.add(fq * 1.7, 0.001, a * 0.8, pan, 0, R.u() * n); if (big) for (let q = 0; q < 5; q++) this.pops.add(R.r(1800, 6500), 0.0009, a * R.r(0.2, 0.6), pan, 0, R.u() * n); } let x = this.nz[0] | 0, y = this.nz[1] | 0; for (let i = 0; i < n; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; y ^= y << 13; y ^= y >>> 17; y ^= y << 5; const a = x * 4.6566129e-10, b = y * 4.6566129e-10; L[i] += f[0].lp(a) * n0 + f[2].bp(a) * n1; Rr[i] += f[1].lp(b) * n0 + f[3].bp(b) * n1; } this.nz[0] = x; this.nz[1] = y; this.pops.render(L, Rr, n, fr * 0.27); }
@@ -552,11 +584,11 @@ class DorjeEngine {
     const dk = 1 - s.thDuck / 100 * 0.62 * clamp(tt.env * 2.2, 0, 1), d0 = this.duck; this.duck += (dk - this.duck) * Math.min(1, dt * (dk < this.duck ? 28 : 1.4)); const dd = (this.duck - d0) / n;
 
     // ---- output: headphones, phone speaker or big speakers, then the limiter
-    const V = Math.pow(s.vol / 100, 1.6) * 1.75, q = this.sp, mode = p.out, lm = this.lim, la = lm.la, rel = 1 - Math.exp(-1 / (sr * 0.22)), att = 1 - Math.exp(-1 / (sr * 0.0011)); q[0].set(22, 0.7); q[1].set(22, 0.7);
+    const sf = s.soft / 100, sF = this.sft; sF[0].set(17000 * Math.pow(0.024, sf), 0.6); sF[1].set(17000 * Math.pow(0.024, sf), 0.6); const V = Math.pow(s.vol / 100, 1.6) * 1.75 * Math.pow(s.sess / 100, 1.6), q = this.sp, mode = p.out, lm = this.lim, la = lm.la, rel = 1 - Math.exp(-1 / (sr * 0.22)), att = 1 - Math.exp(-1 / (sr * 0.0011)); q[0].set(22, 0.7); q[1].set(22, 0.7);
     if (mode === 1) { q[2].set(170, 0.7); q[3].set(170, 0.7); q[4].set(430, 0.55); q[5].set(430, 0.55); q[6].set(120, 0.8); q[7].set(120, 0.8); } else if (mode === 2) { q[2].set(55, 0.8); q[3].set(55, 0.8); }
     const r0 = this.run, r1 = clamp(r0 + (this.runT ? 1 : -1) * dt * this.runRate, 0, 1), rv = (r1 - r0) / n; this.run = r1; let pk = 0, g = lm.g;
     for (let i = 0; i < n; i++) {
-      const u = d0 + dd * i; let l = q[0].hp(L[i] * u + tL[i]), r = q[1].hp(Rr[i] * u + tR[i]);
+      const u = d0 + dd * i; let l = q[0].hp(L[i] * u + tL[i]), r = q[1].hp(Rr[i] * u + tR[i]); const fl = sF[0].lp(l), fr = sF[1].lp(r), fm = sf < 0.06 ? sf / 0.06 : 1; l += (fl - l) * fm; r += (fr - r) * fm;
       if (mode === 1) { const a = q[2].lp(l), b = q[3].lp(r), ha = q[4].bp(Math.tanh(a * 5) * Math.abs(a) * 7 + Math.tanh(a * 7) * 0.32), hb = q[5].bp(Math.tanh(b * 5) * Math.abs(b) * 7 + Math.tanh(b * 7) * 0.32); l = q[6].hp(l) + ha; r = q[7].hp(r) + hb; } else if (mode === 2) { l += q[2].lp(l) * 0.5; r += q[3].lp(r) * 0.5; }
       const ru = r0 + rv * i, e = V * ru * ru * (3 - 2 * ru); l *= e; r *= e; const a = Math.max(Math.abs(l), Math.abs(r)); const need = a > 0.89 ? 0.89 / a : 1; if (need < lm.tgt) { lm.tgt = need; lm.hold = la; } else if (lm.hold > 0) lm.hold--; else lm.tgt += (1 - lm.tgt) * rel;
       g += (lm.tgt - g) * (lm.tgt < g ? att : 0.02); const j = lm.i, x = lm.bl[j] * g, y = lm.br[j] * g; lm.bl[j] = l; lm.br[j] = r; lm.i = j + 1 >= la ? 0 : j + 1;
@@ -566,7 +598,7 @@ class DorjeEngine {
   }
   meters() {
     const b = this.bowls.map(m => { const a = m.re, c = m.im, x = a[0] + a[1], y = c[0] + c[1]; return [Math.sqrt(x * x + y * y), Math.sqrt(a[2] * a[2] + c[2] * c[2]) + Math.sqrt(a[4] * a[4] + c[4] * c[4]), m.goal]; });
-    const e = this.out; this.out = []; return { b, th: this.th.env, pk: this.peak, a: this.fallA.level, f: this.fallB.level, r: this.rain.level, ev: e, run: this.run, gong: this.gong.alive ? this.gong.env : 0 };
+    const e = this.out; this.out = []; return { b, th: this.th.env, pk: this.peak, a: this.fallA.level, f: this.fallB.level, r: this.rain.level, ev: e, run: this.run, br: this.br, arc: this.arc ? { t: this.arc.t, v: this.arc.v, done: this.arc.done } : null, gong: this.gong.alive ? this.gong.env : 0 };
   }
 }
 if (typeof module !== 'undefined') module.exports = { DorjeEngine, DEFAULTS, SETS, LAND };

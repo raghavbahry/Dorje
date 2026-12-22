@@ -15,7 +15,12 @@
 <meta name="apple-mobile-web-app-title" content="Dorje">
 <style>
 /*FONT*/
-:root{color-scheme:dark;--robe:#7d1a1f;--bg:#2a0b0f;--deck:#3b1217;--line:#5f262b;--ink:#fbeed8;--dim:#d6ada0;--faint:#b98a80;--saf:#f7a823;--safink:#2a0b0f}
+:root{--red:#7d1a1f;--blue:#1b4272;--green:#1b573d;--ochre:#96560c;--ash:#514b5e}
+:root{color-scheme:dark;--robe:var(--red);--bg:#2a0b0f;--deck:#3b1217;--line:#5f262b;--ink:#fbeed8;--dim:#d6ada0;--faint:#b98a80;--soft:#f3cdb4;--saf:#f7a823;--safink:#2a0b0f}
+:root[data-cloth=blue]{--robe:var(--blue);--bg:#0a1726;--deck:#122439;--line:#294361;--dim:#adc3da;--faint:#849fbb;--soft:#c9dbee;--safink:#0a1726}
+:root[data-cloth=green]{--robe:var(--green);--bg:#081d16;--deck:#102d23;--line:#264d3d;--dim:#a9cdbd;--faint:#7faa99;--soft:#c5e2d4;--safink:#081d16}
+:root[data-cloth=ochre]{--robe:var(--ochre);--bg:#241404;--deck:#362009;--line:#5c3e1a;--dim:#dfc199;--faint:#b9966b;--soft:#f8dfb8;--safink:#241404}
+:root[data-cloth=ash]{--robe:var(--ash);--bg:#16141b;--deck:#221f29;--line:#3e394a;--dim:#c3bdcc;--faint:#9690a3;--soft:#dcd6e4;--safink:#16141b}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:70px;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "Anek Latin",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -29,14 +34,15 @@ button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;paddin
 <body>
 
 <style>
-.hero{background:var(--robe);padding-top:env(safe-area-inset-top);position:relative;overflow:hidden}
+.hero{background:var(--robe);transition:background-color .5s;padding-top:env(safe-area-inset-top);position:relative;overflow:hidden}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:14px 0;position:relative;z-index:1}
 .top h1{margin:0;font-weight:800;font-size:34px;line-height:1;font-stretch:125%}
-.stat{display:flex;align-items:center;gap:8px;font-size:15px;font-stretch:88%;color:#f3cdb4}
-.stat i{width:9px;height:9px;border-radius:50%;background:#b25a50;flex:none}
+.stat{display:flex;align-items:center;gap:8px;font-size:15px;font-stretch:88%;color:var(--soft)}
+.stat i{width:9px;height:9px;border-radius:50%;background:rgba(251,238,216,.45);flex:none}
 .stat.live i{background:var(--saf)}
 #table{display:block;width:100%;max-width:560px;margin:0 auto;aspect-ratio:1/.96;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.how{margin:0;padding:0 0 14px;text-align:center;font-size:15px;color:#f3cdb4}
+.how{margin:0;padding:0 0 12px;min-height:46px;display:grid;place-items:center;text-align:center;font-size:15px;line-height:1.2;color:var(--soft)}
+.how.br{font-weight:750;font-size:26px;font-stretch:112%;color:var(--ink);font-variant-numeric:tabular-nums}
 #flash{position:absolute;inset:0;background:#f4ecff;opacity:0;pointer-events:none}
 </style>
 <div class="cap"></div>
@@ -44,7 +50,7 @@ button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;paddin
 <header class="hero" id="hero">
   <div class="wrap top"><h1>Dorje</h1><div class="stat" id="stat"><i></i><span id="stat-t">Silent</span></div></div>
   <canvas id="table" role="img" aria-label="Seven singing bowls seen from above. Tap one to strike it, circle its rim to make it sing."></canvas>
-  <p class="how">Tap a bowl to strike it. Circle its rim to make it sing.</p>
+  <p class="how" id="how" data-t="Tap a bowl to strike it. Circle its rim to make it sing.">Tap a bowl to strike it. Circle its rim to make it sing.</p>
   <div id="flash"></div>
 </header>
 
@@ -53,10 +59,11 @@ button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;paddin
 #play{width:100%;min-height:58px;border-radius:29px;background:var(--saf);color:var(--safink);font-weight:750;font-size:19px;font-stretch:112%;transition:background .2s,color .2s}
 #play.on{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
 .now{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.now>div{flex:1}.now .small{flex:none}
 .now b{font-weight:650;font-size:17px;display:block;line-height:1.25}
 .now span{font-size:14px;color:var(--dim)}
 .small{min-height:44px;padding:0 16px;border-radius:22px;box-shadow:inset 0 0 0 1.5px var(--line);font-weight:600;font-size:15px;white-space:nowrap}
-.small:active,.scene:active,.chips button:active{background:var(--deck)}
+.small:active,.chips button:active{background:var(--deck)}
 .row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .row label,.lbl{font-weight:600;font-size:16px}
 .row output{font-weight:600;font-size:16px;font-stretch:80%;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
@@ -69,11 +76,24 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;heigh
 input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:var(--ink)}
 .off input[type=range]::-webkit-slider-thumb{background:var(--faint)}
 .off input[type=range]::-webkit-slider-runnable-track{background:var(--line)}
+.strip{position:relative;display:flex;gap:3px;height:20px;align-items:center;margin:8px 0 2px}
+.strip i{height:8px;border-radius:4px;background:rgba(251,238,216,.26);overflow:hidden;display:block}
+.strip i b{display:block;height:100%;width:0;background:var(--saf)}
+.strip span{position:absolute;inset:0;pointer-events:none}
+.strip u{position:absolute;bottom:0;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--ink)}
+.strip input{position:absolute;inset:-11px auto auto -4px;width:calc(100% + 8px);height:42px;touch-action:none}
+.strip input[type=range]::-webkit-slider-runnable-track{background:none}
+.strip input[type=range]::-moz-range-track{background:none}
+.strip input[type=range]::-webkit-slider-thumb{width:20px;height:20px;margin-top:-8px}
+#run{margin-top:14px}
+#run .row b{font-weight:650;font-size:17px}
+#run .row span{font-size:15px;color:var(--dim);font-variant-numeric:tabular-nums}
 </style>
 <div class="desk">
 <section class="wrap deck" aria-label="Play">
   <button id="play" aria-pressed="false">Start</button>
   <div class="now"><div><b id="now-n"></b><span id="now-d"></span></div><button class="small" id="dice">Surprise me</button></div>
+  <div id="run" hidden><div class="row"><b id="run-s"></b><span id="run-l"></span></div><div id="run-strip"></div></div>
   <div class="ctl" style="margin-top:8px"><div class="row"><label for="c-vol">Volume</label><output id="o-vol"></output></div><input type="range" id="c-vol" min="0" max="100"></div>
 </section>
 
@@ -81,17 +101,19 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radiu
 .cap{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--robe);z-index:6}
 .tabs{position:sticky;top:env(safe-area-inset-top);z-index:5;background:var(--bg);padding:8px 0 10px;border-bottom:1px solid var(--line)}
 .seg{display:flex;gap:2px;padding:3px;border-radius:14px;background:var(--deck)}
-.seg button{flex:1 1 auto;min-height:42px;padding:0 8px;border-radius:11px;font-size:16px;font-weight:550;color:var(--dim)}
+.seg button{flex:1 1 auto;min-height:42px;padding:0 4px;border-radius:11px;font-size:15.5px;font-stretch:92%;font-weight:550;color:var(--dim)}
 .seg button[aria-selected=true],.seg button[aria-pressed=true]{background:var(--ink);color:var(--safink);font-weight:650}
 .panel{padding:6px 0 56px}
 .grp{padding:18px 0 4px}
 .grp h2{margin:0 0 10px;font-weight:750;font-size:22px;line-height:1.15;font-stretch:112%}
 .grp .hint{margin:0 0 10px;font-size:15px;max-width:60ch}
 .scenes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.scene{min-height:76px;border-radius:14px;background:var(--deck);text-align:left;padding:11px 14px 9px;font-weight:650;font-size:16px;line-height:1.2;display:flex;flex-direction:column;justify-content:flex-start}
-.scene small{display:block;font-weight:400;font-size:14px;color:var(--dim);margin-top:4px;line-height:1.3}
-.scene[aria-pressed=true]{background:var(--saf);color:var(--safink)}
-.scene[aria-pressed=true] small{color:#5a2a10}
+.c-red{background:var(--red)}.c-blue{background:var(--blue)}.c-green{background:var(--green)}.c-ochre{background:var(--ochre)}.c-ash{background:var(--ash)}
+.scene{min-height:96px;border-radius:14px;text-align:left;padding:11px 14px 9px;font-weight:650;font-size:16px;line-height:1.2;display:flex;flex-direction:column;justify-content:flex-start}
+.scene small{display:block;font-weight:400;font-size:14px;color:#f6e4cd;margin-top:4px;line-height:1.3}
+.scene.wide{grid-column:1/-1;font-size:19px;padding:14px 16px 12px}.scene.wide small{font-size:15px}.scene.wide .stages{font-size:14px;margin-top:2px}
+.scene[aria-pressed=true]{background:var(--saf);color:#2a1206}
+.scene[aria-pressed=true] small{color:#4a2608}.scene[aria-pressed=true] .strip i{background:rgba(60,25,5,.45)}.scene[aria-pressed=true] .strip u{background:#2a1206}
 .line{display:flex;gap:10px;flex-wrap:wrap}
 input[type=text]{flex:1 1 180px;min-height:46px;border-radius:14px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:inherit;padding:0 14px}
 input[type=text]::placeholder{color:var(--faint)}
@@ -100,14 +122,33 @@ input[type=text]::placeholder{color:var(--faint)}
 .mine .scene{flex:1;min-height:52px;justify-content:center}
 </style>
 <nav class="tabs" aria-label="Sections"><div class="wrap"><div class="seg" role="tablist" id="tablist">
-  <button role="tab" id="t-scenes" aria-controls="p-scenes" aria-selected="true">Scenes</button>
+  <button role="tab" id="t-moods" aria-controls="p-moods" aria-selected="true">Moods</button>
+  <button role="tab" id="t-scenes" aria-controls="p-scenes" aria-selected="false">Scenes</button>
   <button role="tab" id="t-mixer" aria-controls="p-mixer" aria-selected="false">Mixer</button>
   <button role="tab" id="t-save" aria-controls="p-save" aria-selected="false">Save</button>
   <button role="tab" id="t-set" aria-controls="p-set" aria-selected="false">Settings</button>
 </div></div></nav>
 
 <main class="wrap">
-<section class="panel" id="p-scenes" role="tabpanel" aria-labelledby="t-scenes">
+<style>
+#mood-list{display:grid;gap:8px;padding-top:14px}
+.mood{border-radius:16px;overflow:hidden}
+.mhead{display:block;width:100%;text-align:left;padding:13px 16px 12px;min-height:66px}
+.mhead b{display:block;font-weight:750;font-size:21px;line-height:1.15;font-stretch:112%}
+.mhead small{display:block;font-size:15px;line-height:1.3;color:#f6e4cd;margin-top:3px}
+.mbody{padding:2px 16px 18px}
+.why{margin:0 0 12px;font-size:15px;line-height:1.4;max-width:60ch}
+.mood .lbl{margin-top:8px}
+.mood .chips button{box-shadow:inset 0 0 0 1.5px rgba(251,238,216,.38)}
+.mood .chips button[aria-pressed=true]{box-shadow:none;color:#1d120c}
+.mood .chips button:active{background:rgba(0,0,0,.2)}
+.plan{margin:12px 0 14px}.plan small{font-size:14px;color:#f6e4cd}
+.begin{flex:1 1 150px;min-height:52px;border-radius:26px;background:var(--saf);color:#2a1206;font-weight:750;font-size:18px;font-stretch:112%}
+.mood .small{min-height:52px;border-radius:26px;box-shadow:inset 0 0 0 1.5px rgba(251,238,216,.5)}
+</style>
+<section class="panel" id="p-moods" role="tabpanel" aria-labelledby="t-moods"><div id="mood-list"></div></section>
+
+<section class="panel" id="p-scenes" role="tabpanel" aria-labelledby="t-scenes" hidden>
   <div id="scene-list"></div>
   <div class="grp"><h2>Your own scenes</h2><div class="mine" id="mine"></div>
     <div class="line"><input type="text" id="mine-n" maxlength="28" placeholder="Name this mix" aria-label="Name this mix"><button class="small" id="mine-add">Save this mix</button><button class="small" id="mine-link">Copy link to it</button></div>
@@ -145,6 +186,7 @@ input[type=text]::placeholder{color:var(--faint)}
 </section>
 
 <style>
+.loop{display:flex;gap:16px;align-items:center}
 .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:14px 0 6px}
 .bar i{display:block;height:100%;width:0;background:var(--saf)}
 .big{width:100%;min-height:54px;border-radius:27px;background:var(--saf);color:var(--safink);font-weight:700;font-size:17px;margin-top:14px}
@@ -155,10 +197,10 @@ audio{width:100%;margin-top:12px}
 </style>
 <section class="panel" id="p-save" role="tabpanel" aria-labelledby="t-save" hidden>
   <div class="grp"><h2>Make an audio file</h2>
-    <p class="hint">Renders the mix you have now into a file. iPhones stop live sound when the screen locks, so a file is the one to use for sleeping.</p>
+    <p class="hint">Turns <b id="x-what" style="color:var(--ink);font-weight:650"></b> into a file. iPhones stop live sound when the screen locks, so a file is the one to use for sleeping.</p>
     <div class="ctl"><div class="lbl">Length</div><div class="chips" id="x-len"></div></div>
     <div class="ctl"><div class="lbl">Format</div><div class="chips" id="x-fmt"></div><p class="hint" id="x-size"></p></div>
-    <div class="ctl tog" style="display:flex;gap:16px;align-items:center"><div style="flex:1"><div class="lbl" id="x-loop-l">Loops without a break</div><p class="hint" style="margin:0">Blends the end into the start, so it can repeat all night.</p></div><button class="sw" role="switch" id="x-loop" aria-labelledby="x-loop-l" aria-checked="true"></button></div>
+    <div class="ctl tog loop" id="x-loop-row"><div style="flex:1"><div class="lbl" id="x-loop-l">Loops without a break</div><p class="hint" style="margin:0">Blends the end into the start, so it can repeat all night.</p></div><button class="sw" role="switch" id="x-loop" aria-labelledby="x-loop-l" aria-checked="true"></button></div>
     <button class="big" id="x-go">Make audio file</button>
     <div id="x-prog" hidden><div class="bar"><i id="x-bar"></i></div><p class="hint" id="x-msg" aria-live="polite" style="margin:0"></p></div>
     <div id="x-done" hidden><button class="big" id="x-save">Save audio</button><audio id="x-play" controls loop></audio><p class="hint" style="margin-top:8px">You can also play it here on repeat. If it stops when you lock the phone, save it to Files and play it from there.</p></div>
@@ -168,7 +210,6 @@ audio{width:100%;margin-top:12px}
 <section class="panel sett" id="p-set" role="tabpanel" aria-labelledby="t-set" hidden>
   <div class="ctl"><div class="lbl">Listening on</div><div class="chips" data-k="out"></div><p class="hint">Phone speakers can't play the deepest notes, so this setting adds overtones that let your ear fill them in.</p></div>
   <div class="ctl"><div class="lbl">Stop after</div><div class="chips" id="timer"></div><p class="hint" id="timer-msg">Fades out slowly, then stops.</p></div>
-  <div class="ctl"><div class="row"><label for="c-drift">Slow drift</label><output id="o-drift"></output></div><input type="range" id="c-drift" min="0" max="100"><p class="hint">Lets the water, rain and wind rise and fall by themselves over minutes.</p></div>
   <div class="ctl tog"><div><div class="lbl" id="s-flash-l">Lightning flash</div><p class="hint">A soft flash on the bowls before each thunder.</p></div><button class="sw" role="switch" id="s-flash" aria-labelledby="s-flash-l"></button></div>
   <div class="ctl tog"><div><div class="lbl" id="s-wake-l">Keep the screen awake</div><p class="hint">Live sound needs the screen on.</p></div><button class="sw" role="switch" id="s-wake" aria-labelledby="s-wake-l"></button></div>
   <div class="ctl tog"><div><div class="lbl">Black screen</div><p class="hint">Blacks out the display while the sound keeps going. Tap anywhere to come back.</p></div><button class="small" id="s-black">Black out</button></div>

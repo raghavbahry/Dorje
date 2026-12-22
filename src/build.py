@@ -9,7 +9,9 @@ def R(a, b):
     global p
     assert p.count(a) == 1, a; p = p.replace(a, b)
 R('/*FONT*/', '@font-face{font-family:"Anek Latin";src:url(data:font/woff2;base64,' + font + ') format("woff2");font-weight:100 800;font-stretch:75% 125%;font-display:block}')
-R('/*DSP*/', dsp); R('/*LAME*/', lame); R('/*APP*/', app)
+R('/*DSP*/', dsp); R('/*LAME*/', lame)
+assert app.count('/*PLACES*/') == 1
+R('/*APP*/', app.replace('/*PLACES*/', rd('places.js')))
 open(out + '/index.html', 'w', encoding='utf-8').write(p)
 json.dump({'name': 'Dorje', 'short_name': 'Dorje', 'description': 'Singing bowls, waterfalls and thunder. Works offline.', 'start_url': './', 'scope': './', 'display': 'standalone', 'orientation': 'any', 'background_color': '#2a0b0f', 'theme_color': '#7d1a1f',
   'icons': [{'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]}, open(out + '/manifest.webmanifest', 'w'), indent=1)
@@ -26,6 +28,6 @@ self.addEventListener('message', e => { if (e.data === 'check') e.waitUntil(cach
 """ % (ver, ', '.join(repr('./' + f) for f in files)))
 open(out + '/.nojekyll', 'w').close()
 if out != '..': os.makedirs(out + '/src', exist_ok=True)
-for f in ['dsp.js', 'app.js', 'page.html', 'lame.js', 'anek.woff2', 'build.py']:
+for f in ['dsp.js', 'places.js', 'app.js', 'page.html', 'lame.js', 'anek.woff2', 'build.py']:
     if out != '..': shutil.copy(f, out + '/src/' + f)
 print('built', ver, len(p) // 1024, 'KB')
